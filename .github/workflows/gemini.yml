@@ -1,0 +1,102 @@
+name: Pipeline CI/CD Completo
+
+on:
+  # O workflow será acionado em push para a branch principal (main)
+  push:
+    branches:
+      - main
+  # Permite que o workflow seja acionado manualmente
+  workflow_dispatch:
+
+jobs:
+  # FASE 1: Integração Contínua (CI)
+  build-and-test:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: 📥 Checkout do Código
+        uses: actions/checkout@v4
+        
+      - name: 🔧 Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          
+      - name: 📦 Instalar Dependências
+        run: npm ci
+
+      - name: 🏗️ Construir o Projeto
+        # Exemplo: compilação de código, transpilacao (como Babel), ou geração de artefato.
+        run: npm run build
+        
+      - name: ✅ Rodar Testes Unitários e de Integração
+        # Esta etapa é crucial para a qualidade do código.
+        run: npm test
+
+      - name: 📤 Fazer Upload do Artefato (Build)
+        # Salva o resultado da construção para ser usado na fase de Deploy.
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-app-build
+          path: |
+            dist/ # Substitua por seu diretório de build
+            package.json
+          # O build será mantido por 5 dias
+          retention-days: 5
+
+  ---
+  
+  # FASE 2: Entrega Contínua (CD) - Deploy em Ambiente de Staging
+  staging-deploy:
+    # Esta job só será executada se a job "build-and-test" for bem-sucedida
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    environment: Staging # Define o ambiente no GitHub para rastreamento
+    
+    steps:
+      - name: 📥 Baixar o Artefato (Build)
+        uses: actions/download-artifact@v4
+        with:
+          name: web-app-build
+          
+      - name: 🚀 Simular Deploy no Staging
+        # Em um cenário real, você usaria ferramentas como AWS CLI, Azure CLI,
+        # Google Cloud SDK, ou comandos de Helm/Kubernetes aqui.
+        run: |
+          echo "Simulando deploy do artefato na URL de Staging..."
+          echo "Ambiente de Staging pronto: ${{ vars.STAGING_URL }}"
+          # Comando real de deploy (exemplo):
+          # ssh user@staging-server "docker pull registry/app:latest && docker restart app"
+          
+      - name: 🔎 Rodar Testes de Aceitação/Fumaça (Pós-Deploy)
+        # Testes básicos para verificar se o ambiente está de pé.
+        run: echo "Rodando testes de fumaça na URL de Staging..."
+
+  ---
+
+  # FASE 3: Entrega Contínua (CD) - Deploy em Produção (Gated)
+  production-deploy:
+    # Esta job só roda após o staging ser bem-sucedido
+    needs: staging-deploy
+    runs-on: ubuntu-latest
+    environment:
+      name: Production # Define o ambiente de Produção
+      # **IMPORTANTE:** Requer aprovação manual de um revisor antes de executar
+      url: ${{ vars.PRODUCTION_URL }}
+    
+    steps:
+      - name: 📥 Baixar o Artefato (Build)
+        uses: actions/download-artifact@v4
+        with:
+          name: web-app-build
+          
+      - name: 🚀 Deploy em Produção
+        run: |
+          echo "Iniciando deploy em Produção..."
+          # Comando real de deploy para o ambiente produtivo.
+          # Geralmente envolve mais validações e estratégias (blue/green, canary).
+          echo "Deploy em Produção concluído com sucesso."
+          
+      - name: 🔔 Notificar Equipe (Slack/Teams)
+        # Notificar o sucesso ou falha do deploy crítico
+        run: echo "Notificando a equipe sobre o deploy de Produção."
